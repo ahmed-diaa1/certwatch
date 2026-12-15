@@ -28,6 +28,7 @@ func main() {
 		workers  = flag.Int("c", 8, "hosts to check at once")
 		sni      = flag.String("servername", "", "override the SNI name for every host")
 		quiet    = flag.Bool("q", false, "only print hosts with a problem")
+		revoke   = flag.Bool("revocation", false, "fetch the CRL and check it (contacts a URL taken from the certificate)")
 	)
 	flag.Usage = func() {
 		out := flag.CommandLine.Output()
@@ -55,7 +56,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	opt := Options{Port: *port, Timeout: *timeout, ServerName: *sni}
+	opt := Options{Port: *port, Timeout: *timeout, ServerName: *sni, Revocation: *revoke}
 	results := make([]outcome, len(hosts))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, max(1, *workers))
@@ -148,7 +149,11 @@ func printResult(o outcome, quiet bool, warnDays int) {
 	case o.warn:
 		fmt.Printf("%-40s WARN   expires in %d days (%s), issuer %s\n", r.Host, r.DaysLeft, r.NotAfter.Format("2006-01-02"), r.Issuer)
 	case !quiet:
-		fmt.Printf("%-40s OK     expires in %d days, %s, %s\n", r.Host, r.DaysLeft, r.TLSVersion, r.Issuer)
+		extra := ""
+		if r.Revocation != "" {
+			extra = ", " + r.Revocation
+		}
+		fmt.Printf("%-40s OK     expires in %d days, %s, %s%s\n", r.Host, r.DaysLeft, r.TLSVersion, r.Issuer, extra)
 	}
 }
 

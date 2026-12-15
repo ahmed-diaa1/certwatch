@@ -42,6 +42,7 @@ certwatch -json -l hosts.txt | jq '[.[] | select(.error != "")]'
 | `-c` | 8 | hosts checked at once |
 | `-servername` | none | override the SNI name, for a host behind a shared address |
 | `-q` | off | print only the hosts with a problem |
+| `-revocation` | off | fetch the CRL and check whether the certificate is on it |
 | `-version` | off | print the version and exit |
 
 A host may be written `example.com`, `example.com:8443`, or `https://example.com/`. IPv6 literals work in their bracketed form, `[2001:db8::1]:443`.
@@ -64,7 +65,9 @@ Verification happens after the certificate has been read, not before. That is de
 
 ## Limits
 
-It checks what the server presents over TCP to the port you name. It does not do OCSP or CRL revocation checks, so a revoked certificate that has not expired will still read as OK. It does not test other protocol versions or cipher suites beyond what the handshake negotiates, which is why it can say "TLS 1.0" but cannot tell you whether the host would also accept something worse. It is not a replacement for a scanner that enumerates every protocol and cipher, and it is not a monitor: there is no state between runs, so it cannot tell you a certificate changed since yesterday.
+It checks what the server presents over TCP to the port you name. A revoked certificate that has not expired reads as OK unless you pass `-revocation`, and even then only the CRL path is checked, not OCSP.
+
+`-revocation` is off by default on purpose. The CRL URL comes from the certificate, so fetching it tells whoever controls that URL that you are looking at this certificate, from your address. That is a real trade and it should be the user's decision, not the tool's. When it is on, the CRL is fetched with a timeout, its signature is checked against the certificate's issuer, and the report says one of: revoked with a date, not revoked, no CRL distribution point, or could not check with the reason. It does not test other protocol versions or cipher suites beyond what the handshake negotiates, which is why it can say "TLS 1.0" but cannot tell you whether the host would also accept something worse. It is not a replacement for a scanner that enumerates every protocol and cipher, and it is not a monitor: there is no state between runs, so it cannot tell you a certificate changed since yesterday.
 
 One host per line, no per-host overrides. If you need a different port or SNI for one host, run it twice with different flags.
 
@@ -74,7 +77,9 @@ One host per line, no per-host overrides. If you need a different port or SNI fo
 go test ./...
 ```
 
-The tests use `httptest`'s TLS server, so they run with no network: reading a certificate and its negotiated parameters, reporting a self-signed certificate as a verification error while still returning its details, a refused connection, and the version naming. The command was also exercised by hand against live hosts, including `expired.badssl.com`, `wrong.host.badssl.com` and `self-signed.badssl.com`, which is where the error output above comes from.
+The revocation tests build a throwaway CA, a leaf and a CRL in memory, serve the CRL from a local server, and check the four outcomes: revoked, clean, a CRL signed by the wrong CA, and a server that answers with junk or a 404.
+
+The other tests use `httptest`'s TLS server, so they run with no network: reading a certificate and its negotiated parameters, reporting a self-signed certificate as a verification error while still returning its details, a refused connection, and the version naming. The command was also exercised by hand against live hosts, including `expired.badssl.com`, `wrong.host.badssl.com` and `self-signed.badssl.com`, which is where the error output above comes from.
 
 ## Licence
 

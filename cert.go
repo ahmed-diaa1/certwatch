@@ -23,6 +23,9 @@ type Result struct {
 	Cipher      string    `json:"cipher,omitempty"`
 	ChainLength int       `json:"chain_length,omitempty"`
 	SelfSigned  bool      `json:"self_signed,omitempty"`
+	OCSPURL     string    `json:"ocsp_url,omitempty"`
+	CRLURL      string    `json:"crl_url,omitempty"`
+	Revocation  string    `json:"revocation,omitempty"`
 	Error       string    `json:"error,omitempty"`
 }
 
@@ -32,6 +35,7 @@ type Options struct {
 	Timeout    time.Duration // dial and handshake timeout, default 10s
 	ServerName string        // override SNI, for hosts behind a shared address
 	Insecure   bool          // collect the certificate even if it does not verify
+	Revocation bool          // fetch the CRL and check it
 }
 
 // versionName turns the numeric TLS version into the name people use.
@@ -125,10 +129,34 @@ func Check(host string, opt Options) Result {
 	res.NotAfter = leaf.NotAfter
 	res.DaysLeft = int(time.Until(leaf.NotAfter).Hours() / 24)
 	res.SelfSigned = leaf.Subject.String() == leaf.Issuer.String()
+	if len(leaf.OCSPServer) > 0 {
+		res.OCSPURL = leaf.OCSPServer[0]
+	}
+	if len(leaf.CRLDistributionPoints) > 0 {
+		res.CRLURL = leaf.CRLDistributionPoints[0]
+	}
 
 	if !opt.Insecure {
 		if err := verify(leaf, state.PeerCertificates, sni); err != nil {
 			res.Error = err.Error()
+		}
+	}
+
+	if opt.Revocation {
+		switch {
+		case res.CRLURL == "":
+			res.Revocation = "no CRL distribution point in the certificate"
+		default:
+			var issuer *x509.Certificate
+			if len(state.PeerCertificates) > 1 {
+				issuer = state.PeerCertificates[1]
+			}
+			out, err := checkCRL(res.CRLURL, leaf, issuer, opt.Timeout)
+			if err != nil {
+				res.Revocation = "could not check: " + err.Error()
+			} else {
+				res.Revocation = out
+			}
 		}
 	}
 	return res
