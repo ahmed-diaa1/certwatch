@@ -39,6 +39,11 @@ func main() {
 	}
 	flag.Parse()
 
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+
 	hosts, err := readHosts(flag.Args(), *list)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "certwatch: %v\n", err)

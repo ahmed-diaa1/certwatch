@@ -42,6 +42,7 @@ certwatch -json -l hosts.txt | jq '[.[] | select(.error != "")]'
 | `-c` | 8 | hosts checked at once |
 | `-servername` | none | override the SNI name, for a host behind a shared address |
 | `-q` | off | print only the hosts with a problem |
+| `-version` | off | print the version and exit |
 
 A host may be written `example.com`, `example.com:8443`, or `https://example.com/`. IPv6 literals work in their bracketed form, `[2001:db8::1]:443`.
 
